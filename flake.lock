@@ -3,27 +3,27 @@
     "hylki-src": {
       "flake": false,
       "locked": {
-        "lastModified": 1795109644,
-        "narHash": "sha256-IbeOH61qO3v+cSoPxzp7ELJMEEW5hJEhgjqomU6Rf7Q=",
+        "lastModified": 1795340664,
+        "narHash": "sha256-Tq8NQ0wfCoqQ5/Hj1YM/GRbdKqmrS9PpCkYM3rbs8oM=",
         "owner": "hyprlab",
         "repo": "hylki",
-        "rev": "2fb505469f4c7b5122402fd2fb73715334ea7971",
+        "rev": "924472e4135250ba0687dffbbf1f86fe53a727ff",
         "type": "github"
       },
       "original": {
         "owner": "hyprlab",
-        "ref": "v1.49.0",
+        "ref": "v1.49.1",
         "repo": "hylki",
         "type": "github"
       }
     },
     "nixpkgs": {
       "locked": {
-        "lastModified": 1795085501,
-        "narHash": "sha256-S5keGWzaKpuXo9MNoIC2FfTIuTyTnx8P4NhYJMEsTLI=",
+        "lastModified": 1795234589,
+        "narHash": "sha256-f/VVvxf5RsQgWVhUtefoca5ktVg0DA2bnkMOcmSnozo=",
         "owner": "NixOS",
         "repo": "nixpkgs",
-        "rev": "0bb8272318b4ca41bf0edc6224df3e3e3046b70d",
+        "rev": "2786a2a72088ecf32aea5b3ec52099e6a7cff78f",
         "type": "github"
       },
       "original": {
