@@ -16,6 +16,7 @@
   sqlcipher,
   wayland,
   shared-mime-info,
+  tzdata,
   gnupg,
   xdg-utils,
   gst_all_1,
@@ -58,10 +59,15 @@ rustPlatform.buildRustPackage {
     gst_all_1.gst-plugins-good
   ];
 
-  nativeCheckInputs = [ gnupg ];
+  nativeCheckInputs = [
+    gnupg
+    tzdata
+  ];
 
   preCheck = ''
     export XDG_DATA_DIRS=${shared-mime-info}/share
+    # The calendar tests resolve named zones through GLib, which needs a zoneinfo database.
+    export TZDIR=${tzdata}/share/zoneinfo
   '';
 
   postInstall = ''
