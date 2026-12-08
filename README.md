@@ -1,8 +1,8 @@
 # hylki-flake
 
 A Nix flake for [Hylki](https://github.com/hyprlab/hylki), a clean, fast
-GNOME-native email client, on x86_64 and aarch64 Linux. It packages the latest
-upstream release.
+GNOME-native email client, on x86_64 and aarch64 Linux. It repackages the
+official upstream Debian binaries with Nix libraries.
 
 ## Usage
 
@@ -56,19 +56,26 @@ XDG_CURRENT_DESKTOP=GNOME gnome-control-center online-accounts
 
 ## Updates
 
-The packaged release is the tag in the `hylki-src` input of `flake.nix`. Once
-a day, CI looks up upstream's latest release (prereleases excluded). If it is
-not the pinned one, CI builds it and runs its tests on x86_64 and aarch64, and
-commits the new pin when both pass. A failing release is not committed, and
-CI tries again the next day.
+`release.json` pins the upstream release and a SHA-256 for each architecture.
+Each day CI checks for a newer stable release and a new `nixos-unstable`
+revision. It publishes only the exact pins that passed on both architectures.
+CI rejects a downgrade or changed assets for the already-pinned version.
 
-The version and the Rust dependencies come from the release's `Cargo.toml` and
-`Cargo.lock`, so there is no Cargo hash to maintain. To pin a release by hand,
-change the tag in `flake.nix`, then:
+The package trusts Hyprlab's GitHub releases. The hashes verify the downloaded
+bytes against the pins; GitHub's release digests do not attest how the binaries
+were built. Nix extracts the application files without installing APT sources
+or running Debian maintainer scripts.
+
+`nix flake check --print-build-logs` builds the package and tests it in an
+offline NixOS VM. The test checks dynamic library resolution, renders a local
+HTML message, and verifies a calendar event's time-zone conversion without
+the session's `TZDIR`.
+
+To get candidate pins for a manual update, use the same release metadata as CI:
 
 ```sh
-nix flake update hylki-src
-nix flake check --print-build-logs
+gh api repos/hyprlab/hylki/releases/latest | jq -e -f .github/release-lock.jq
 ```
 
-`nix flake update nixpkgs` moves nixpkgs forward.
+Review the output before updating `release.json`. `nix flake update nixpkgs`
+updates the Nix input independently.

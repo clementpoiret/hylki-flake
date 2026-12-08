@@ -1,22 +1,5 @@
 {
   "nodes": {
-    "hylki-src": {
-      "flake": false,
-      "locked": {
-        "lastModified": 1796440474,
-        "narHash": "sha256-6Sp3/aZwXU9S3yJ8nF5cdnt1JL/TJRvNhqjuZ31DWmU=",
-        "owner": "hyprlab",
-        "repo": "hylki",
-        "rev": "75810b741cc8b7c9da3e6d03277936dd8953ea75",
-        "type": "github"
-      },
-      "original": {
-        "owner": "hyprlab",
-        "ref": "v2.0.0",
-        "repo": "hylki",
-        "type": "github"
-      }
-    },
     "nixpkgs": {
       "locked": {
         "lastModified": 1796087880,
@@ -35,7 +18,6 @@
     },
     "root": {
       "inputs": {
-        "hylki-src": "hylki-src",
         "nixpkgs": "nixpkgs"
       }
     }

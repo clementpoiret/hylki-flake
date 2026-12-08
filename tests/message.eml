@@ -1,0 +1,10 @@
+From: Sender <sender@example.invalid>
+To: Recipient <recipient@example.invalid>
+Subject: Offline mail fixture
+Date: Tue, 1 Dec 2026 10:00:00 +0000
+Message-ID: <packaging-test@example.invalid>
+MIME-Version: 1.0
+Content-Type: text/html; charset=UTF-8
+
+<!doctype html>
+<html><body><h1>Packaging Smoke Test Body</h1></body></html>

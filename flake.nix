@@ -1,21 +1,12 @@
 {
   description = "Hylki, a GNOME-native email client";
 
-  inputs = {
-    nixpkgs.url = "github:NixOS/nixpkgs/nixos-unstable";
-    # The packaged release. CI moves this tag to each new upstream release
-    # once it builds and passes its tests.
-    hylki-src = {
-      url = "github:hyprlab/hylki/v2.0.0";
-      flake = false;
-    };
-  };
+  inputs.nixpkgs.url = "github:NixOS/nixpkgs/nixos-unstable";
 
   outputs =
     {
       self,
       nixpkgs,
-      hylki-src,
     }:
     let
       forAllSystems = nixpkgs.lib.genAttrs [
@@ -25,12 +16,20 @@
     in
     {
       packages = forAllSystems (system: {
-        hylki = nixpkgs.legacyPackages.${system}.callPackage ./package.nix { src = hylki-src; };
+        hylki = nixpkgs.legacyPackages.${system}.callPackage ./package.nix { };
         default = self.packages.${system}.hylki;
       });
 
-      checks = forAllSystems (system: {
-        inherit (self.packages.${system}) hylki;
-      });
+      checks = forAllSystems (
+        system:
+        let
+          pkgs = nixpkgs.legacyPackages.${system};
+          inherit (self.packages.${system}) hylki;
+        in
+        {
+          inherit hylki;
+          runtime = import ./tests/runtime.nix { inherit pkgs hylki; };
+        }
+      );
     };
 }

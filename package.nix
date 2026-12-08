@@ -1,100 +1,118 @@
 {
   lib,
-  src,
-  rustPlatform,
-  pkg-config,
+  stdenvNoCC,
+  fetchurl,
+  autoPatchelfHook,
+  desktop-file-utils,
+  dpkg,
+  wrapGAppsHook4,
+  cairo,
+  gdk-pixbuf,
   glib,
   glib-networking,
-  gettext,
-  wrapGAppsHook4,
-  desktop-file-utils,
+  graphene,
+  gst_all_1,
   gtk4,
   libadwaita,
-  webkitgtk_6_0,
-  poppler,
+  libgcc,
+  libsoup_3,
   openssl,
-  sqlcipher,
+  pango,
+  poppler_gi,
   wayland,
+  webkitgtk_6_0,
   shared-mime-info,
   tzdata,
   gnupg,
   xdg-utils,
-  gst_all_1,
 }:
 
-rustPlatform.buildRustPackage {
+let
+  release = lib.importJSON ./release.json;
+  debArchitectures = {
+    x86_64-linux = "amd64";
+    aarch64-linux = "arm64";
+  };
+  arch = debArchitectures.${stdenvNoCC.hostPlatform.system};
+  asset = release.assets.${arch};
+  inherit (release) version;
+in
+assert builtins.match "[0-9]+[.][0-9]+[.][0-9]+" version != null;
+assert builtins.match "[1-9][0-9]*" asset.revision != null;
+assert builtins.match "[0-9a-f]{64}" asset.sha256 != null;
+stdenvNoCC.mkDerivation {
   pname = "hylki";
-  version = (lib.importTOML "${src}/Cargo.toml").package.version;
+  inherit version;
 
-  inherit src;
-  # Read from the source, which is a flake input and so already fetched at
-  # evaluation time: a release bump needs no Cargo hash.
-  cargoLock.lockFile = "${src}/Cargo.lock";
+  src = fetchurl {
+    url = "https://github.com/hyprlab/hylki/releases/download/v${version}/hylki_${version}-${asset.revision}_${arch}.deb";
+    inherit (asset) sha256;
+  };
 
   nativeBuildInputs = [
-    pkg-config
-    glib
-    gettext
-    wrapGAppsHook4
+    autoPatchelfHook
     desktop-file-utils
+    dpkg
+    wrapGAppsHook4
   ];
 
   buildInputs = [
+    cairo
+    gdk-pixbuf
+    glib
     glib-networking
+    graphene
     gtk4
     libadwaita
-    webkitgtk_6_0
-    poppler
+    libgcc
+    libsoup_3
     openssl
-    # The mail cache is SQLCipher. Upstream builds the copy rusqlite bundles,
-    # but nixpkgs' cargo setup hook sets LIBSQLITE3_SYS_USE_PKG_CONFIG, which
-    # makes libsqlite3-sys link the system library instead.
-    sqlcipher
+    pango
+    poppler_gi
     wayland
-    # Sounds play through GStreamer's playbin, which hylki loads at run time.
-    # Listed here so wrapGAppsHook4 (and the tests) find the plugins: playbin
-    # is in -base, the audio sinks in -good.
+    webkitgtk_6_0
+    # Hylki loads playbin at runtime, so the wrapper must expose the plugins.
     gst_all_1.gstreamer
     gst_all_1.gst-plugins-base
     gst_all_1.gst-plugins-good
   ];
 
-  nativeCheckInputs = [ gnupg ];
-
-  preCheck = ''
-    export XDG_DATA_DIRS=${shared-mime-info}/share
-    # GLib needs zoneinfo to resolve named time zones in the calendar tests.
-    export TZDIR=${tzdata}/share/zoneinfo
+  unpackPhase = ''
+    runHook preUnpack
+    test "$(dpkg-deb --field "$src" Package)" = hylki
+    test "$(dpkg-deb --field "$src" Version)" = '${version}-${asset.revision}'
+    test "$(dpkg-deb --field "$src" Architecture)" = '${arch}'
+    dpkg-deb --extract "$src" .
+    runHook postUnpack
   '';
 
-  postInstall = ''
+  dontConfigure = true;
+  dontBuild = true;
+
+  installPhase = ''
+    runHook preInstall
     app_id=co.hyprlab.Hylki
 
-    for size in 256x256 512x512; do
-      install -Dm644 data/icons/hicolor/$size/apps/$app_id.png \
-        $out/share/icons/hicolor/$size/apps/$app_id.png
+    # The DEB includes APT configuration, which is not part of the application.
+    install -Dm755 usr/bin/hylki "$out/bin/hylki"
+    shopt -s nullglob
+    for file in \
+      "usr/share/applications/$app_id.desktop" \
+      "usr/share/metainfo/$app_id.metainfo.xml" \
+      usr/share/icons/hicolor/*/apps/"$app_id".{png,svg} \
+      usr/share/icons/hicolor/*/apps/"$app_id-symbolic.svg" \
+      usr/share/locale/*/LC_MESSAGES/hylki.mo \
+      usr/share/doc/hylki/copyright; do
+      install -Dm644 "$file" "$out/''${file#usr/}"
     done
-    install -Dm644 data/icons/hicolor/scalable/apps/$app_id.svg \
-      $out/share/icons/hicolor/scalable/apps/$app_id.svg
-    install -Dm644 data/icons/hicolor/symbolic/apps/$app_id-symbolic.svg \
-      $out/share/icons/hicolor/symbolic/apps/$app_id-symbolic.svg
-
-    install -d $out/share/applications $out/share/metainfo
-    msgfmt --desktop --template=data/$app_id.desktop -d po \
-      -o $out/share/applications/$app_id.desktop
-    msgfmt --xml --template=data/$app_id.metainfo.xml -d po \
-      -o $out/share/metainfo/$app_id.metainfo.xml
-    desktop-file-validate $out/share/applications/$app_id.desktop
-
-    for po in po/*.po; do
-      lang=$(basename "$po" .po)
-      install -d $out/share/locale/$lang/LC_MESSAGES
-      msgfmt -o $out/share/locale/$lang/LC_MESSAGES/hylki.mo "$po"
-    done
+    shopt -u nullglob
+    desktop-file-validate "$out/share/applications/$app_id.desktop"
+    runHook postInstall
   '';
 
   preFixup = ''
     gappsWrapperArgs+=(--prefix XDG_DATA_DIRS : ${shared-mime-info}/share)
+    gappsWrapperArgs+=(--set-default TZDIR ${tzdata}/share/zoneinfo)
     gappsWrapperArgs+=(--prefix PATH : ${
       lib.makeBinPath [
         gnupg
@@ -108,6 +126,7 @@ rustPlatform.buildRustPackage {
     homepage = "https://hylki.hyprlab.co";
     license = lib.licenses.agpl3Plus;
     mainProgram = "hylki";
-    platforms = lib.platforms.linux;
+    platforms = builtins.attrNames debArchitectures;
+    sourceProvenance = [ lib.sourceTypes.binaryNativeCode ];
   };
 }

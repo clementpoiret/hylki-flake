@@ -16,42 +16,53 @@ on:
     - cron: '23 5 * * *'
   workflow_dispatch:
 
-permissions:
-  contents: read
+permissions: {}
 
 jobs:
   update:
     name: Look for updates
     runs-on: ubuntu-24.04
+    permissions:
+      contents: read
     outputs:
       changed: ${{ steps.update.outputs.changed }}
       message: ${{ steps.update.outputs.message }}
     steps:
-      - uses: actions/checkout@v7
-      - uses: cachix/install-nix-action@v31
-        if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
-      - name: Pin the latest release and nixpkgs
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+      - uses: cachix/install-nix-action@3dc140bfc76c49fbd4dd958429132e3746bcb086 # v31
+        if: >-
+          (github.event_name == 'schedule' || github.event_name == 'workflow_dispatch') &&
+          github.ref == format('refs/heads/{0}', github.event.repository.default_branch)
+      - name: Pin the latest upstream DEBs and nixpkgs
         id: update
-        if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
+        if: >-
+          (github.event_name == 'schedule' || github.event_name == 'workflow_dispatch') &&
+          github.ref == format('refs/heads/{0}', github.event.repository.default_branch)
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          pinned="$(sed -n 's|.*"github:hyprlab/hylki/\(.*\)".*|\1|p' flake.nix)"
-          if [ -z "$pinned" ]; then
-            echo "flake.nix pins no github:hyprlab/hylki release" >&2
-            exit 1
-          fi
-          # `latest` is the newest release that is neither a draft nor a
-          # prerelease, so the -beta.N tags are never picked up.
-          latest="$(gh api repos/hyprlab/hylki/releases/latest --jq .tag_name)"
-          echo "pinned $pinned, latest $latest"
-          if ! [[ "$latest" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
-            echo "unexpected release tag: $latest" >&2
-            exit 1
-          fi
-          if [ "$latest" != "$pinned" ]; then
-            sed -i "s|\"github:hyprlab/hylki/.*\"|\"github:hyprlab/hylki/$latest\"|" flake.nix
-            nix flake update hylki-src
+          set -o pipefail
+          candidate="$(mktemp)"
+          trap 'rm -f -- "$candidate"' EXIT
+
+          gh api repos/hyprlab/hylki/releases/latest |
+            jq -e -f .github/release-lock.jq > "$candidate"
+          pinned="$(jq -er .version release.json)"
+          latest="$(jq -er .version "$candidate")"
+          echo "pinned v$pinned, latest v$latest"
+          if [ "$latest" = "$pinned" ]; then
+            if ! jq -es '.[0] == .[1]' release.json "$candidate" > /dev/null; then
+              echo "Upstream changed the DEBs for v$pinned; review the release before changing the pins." >&2
+              exit 1
+            fi
+          else
+            if ! printf '%s\n' "$pinned" "$latest" | LC_ALL=C sort -V -C; then
+              echo "Refusing to downgrade Hylki from v$pinned to v$latest." >&2
+              exit 1
+            fi
+            cp -- "$candidate" release.json
           fi
 
           old_nixpkgs="$(jq -r .nodes.nixpkgs.locked.rev flake.lock)"
@@ -62,9 +73,9 @@ jobs:
           hylki_moved=$([ "$latest" != "$pinned" ] && echo y || true)
           nixpkgs_moved=$([ "$new_nixpkgs" != "$old_nixpkgs" ] && echo y || true)
           if [ -n "$hylki_moved" ] && [ -n "$nixpkgs_moved" ]; then
-            message="chore(flake): update hylki to $latest and nixpkgs to ${new_nixpkgs:0:12}"
+            message="chore(flake): update hylki to v$latest and nixpkgs to ${new_nixpkgs:0:12}"
           elif [ -n "$hylki_moved" ]; then
-            message="chore(hylki): update to $latest"
+            message="chore(hylki): update to v$latest"
           elif [ -n "$nixpkgs_moved" ]; then
             message="chore(nixpkgs): update to ${new_nixpkgs:0:12}"
           else
@@ -76,12 +87,13 @@ jobs:
       # nixos-unstable moves while the checks run, so the check and commit
       # jobs take this exact lock rather than updating again: what is
       # committed is what was tested.
-      - uses: actions/upload-artifact@v7
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         if: steps.update.outputs.changed == 'true'
         with:
           name: flake-update
+          if-no-files-found: error
           path: |
-            flake.nix
+            release.json
             flake.lock
 
   check:
@@ -92,43 +104,56 @@ jobs:
     if: github.event_name != 'schedule' || needs.update.outputs.changed == 'true'
     runs-on: ${{ matrix.runner }}
     timeout-minutes: 90
+    permissions:
+      contents: read
     strategy:
       fail-fast: false
       matrix:
         runner: [ubuntu-24.04, ubuntu-24.04-arm]
 
     steps:
-      - uses: actions/checkout@v7
-      - uses: cachix/install-nix-action@v31
-      - uses: actions/download-artifact@v8
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+      - uses: cachix/install-nix-action@3dc140bfc76c49fbd4dd958429132e3746bcb086 # v31
+        with:
+          extra_nix_config: sandbox = true
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
         if: needs.update.outputs.changed == 'true'
         with:
           name: flake-update
-      - name: Show the update
+          path: ${{ runner.temp }}/flake-update
+      - name: Apply the pins from the update job
         if: needs.update.outputs.changed == 'true'
-        run: git diff
+        run: |
+          cp -- "$RUNNER_TEMP/flake-update/release.json" "$RUNNER_TEMP/flake-update/flake.lock" .
+          git diff
       - name: Check the flake
-        # Builds the package for this architecture, which runs its Rust tests.
         run: nix flake check --no-update-lock-file --print-build-logs
 
   commit:
     name: Commit the update
     needs: [update, check]
-    if: needs.update.outputs.changed == 'true'
+    if: >-
+      needs.update.outputs.changed == 'true' &&
+      github.ref == format('refs/heads/{0}', github.event.repository.default_branch)
     runs-on: ubuntu-24.04
     permissions:
       contents: write
 
     steps:
-      - uses: actions/checkout@v7
-      - uses: actions/download-artifact@v8
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
         with:
           name: flake-update
+          path: ${{ runner.temp }}/flake-update
       - name: Commit and push
         env:
           MESSAGE: ${{ needs.update.outputs.message }}
         run: |
+          cp -- "$RUNNER_TEMP/flake-update/release.json" "$RUNNER_TEMP/flake-update/flake.lock" .
           git config user.name 'github-actions[bot]'
           git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
-          git commit -am "$MESSAGE"
+          git add -- release.json flake.lock
+          git commit -m "$MESSAGE"
           git push origin "HEAD:$GITHUB_REF"
