@@ -3,16 +3,16 @@
     "hylki-src": {
       "flake": false,
       "locked": {
-        "lastModified": 1795798903,
-        "narHash": "sha256-WKVBWaM1CFG4+OYIt4XBkgXpfEwboJH8D7m2AIsYgvA=",
+        "lastModified": 1796440474,
+        "narHash": "sha256-6Sp3/aZwXU9S3yJ8nF5cdnt1JL/TJRvNhqjuZ31DWmU=",
         "owner": "hyprlab",
         "repo": "hylki",
-        "rev": "dd224713b6b94632dbad25d535bf28fdf73b49c6",
+        "rev": "75810b741cc8b7c9da3e6d03277936dd8953ea75",
         "type": "github"
       },
       "original": {
         "owner": "hyprlab",
-        "ref": "v1.50.1",
+        "ref": "v2.0.0",
         "repo": "hylki",
         "type": "github"
       }

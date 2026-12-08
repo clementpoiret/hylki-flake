@@ -16,6 +16,7 @@
   sqlcipher,
   wayland,
   shared-mime-info,
+  tzdata,
   gnupg,
   xdg-utils,
   gst_all_1,
@@ -62,6 +63,8 @@ rustPlatform.buildRustPackage {
 
   preCheck = ''
     export XDG_DATA_DIRS=${shared-mime-info}/share
+    # GLib needs zoneinfo to resolve named time zones in the calendar tests.
+    export TZDIR=${tzdata}/share/zoneinfo
   '';
 
   postInstall = ''
