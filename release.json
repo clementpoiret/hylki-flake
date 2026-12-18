@@ -1,13 +1,13 @@
 {
-  "version": "2.1.3",
+  "version": "2.2.0",
   "assets": {
     "amd64": {
       "revision": "1",
-      "sha256": "23dafff2b052bd9bb51c3ddbbd82f610430ca94299626317a496836ad3502d36"
+      "sha256": "360bc250e364ee53ea699407f5670ba5830e18ce49dcc989fb23231eeb37ae97"
     },
     "arm64": {
       "revision": "1",
-      "sha256": "b52ffbb08d3c3555ddbcd5678a071ce7de8fcd4f80793a2ac0c78b91a138a073"
+      "sha256": "875d30e0b2b4278e57e15300b6818cfcdebeed60a1de5e26648af7159f13794c"
     }
   }
 }
